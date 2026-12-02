@@ -1,0 +1,14 @@
+# Swift Package Manager / Build artifacts
+.build/
+.swiftpm/
+Package.resolved
+
+# Distribution bundles & local DMG/README with team-specific values
+dist/
+
+# Xcode / macOS
+.DS_Store
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/

@@ -1,0 +1,277 @@
+import SwiftUI
+import AppKit
+
+struct PopoverView: View {
+    @ObservedObject var store: PRStore
+    @State private var showSettings = false
+    @State private var showOtherTeamPRs = true
+
+    var body: some View {
+        if showSettings {
+            SettingsView(store: store, settings: store.settings) {
+                showSettings = false
+            }
+        } else {
+            mainContent
+                .frame(width: 420)
+        }
+    }
+
+    private var mainContent: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+
+            if let error = store.errorMessage {
+                errorBanner(error)
+            } else if store.allPRs.isEmpty && !store.isLoading {
+                emptyState
+            } else {
+                prList
+            }
+
+            Divider()
+            footer
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .foregroundStyle(Color.accentColor)
+                .font(.system(size: 14, weight: .semibold))
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("PR Radar")
+                    .font(.system(size: 13, weight: .semibold))
+
+                Text(scopeSubtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                Task { await store.refresh() }
+            } label: {
+                if store.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                }
+            }
+            .buttonStyle(.borderless)
+            .help("Aggiorna ora")
+            .disabled(store.isLoading)
+
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .buttonStyle(.borderless)
+            .help("Impostazioni")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private var scopeSubtitle: String {
+        let org = store.settings.organization.trimmingCharacters(in: .whitespacesAndNewlines)
+        let repos = store.settings.reposList
+        if !repos.isEmpty {
+            return repos.count == 1 ? repos[0] : "\(repos.count) repository filtrati"
+        }
+        if !org.isEmpty {
+            return "org: \(org)"
+        }
+        return store.viewerLogin.isEmpty ? "Configura organizzazione" : "@\(store.viewerLogin) · involves:@me"
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 24))
+                .foregroundStyle(.orange)
+
+            Text(message)
+                .font(.system(size: 12))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                Button("Apri Impostazioni") {
+                    showSettings = true
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+
+                Button("Riprova") {
+                    Task { await store.refresh() }
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 28))
+                .foregroundStyle(.green)
+
+            Text("Tutto pulito!")
+                .font(.headline)
+
+            Text("Nessuna PR aperta trovata per i filtri attuali.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var prList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if !store.missingOneApprovalPRs.isEmpty {
+                    sectionHeader(
+                        title: "Manca 1 approve",
+                        count: store.missingOneApprovalPRs.count,
+                        systemImage: "flame.fill",
+                        tint: .orange
+                    )
+                    ForEach(store.missingOneApprovalPRs) { pr in
+                        PRRowView(
+                            pr: pr,
+                            requiredApprovals: store.settings.requiredApprovals,
+                            openFilesTab: store.settings.openFilesTab
+                        )
+                    }
+                }
+
+                if !store.needsYourReviewPRs.isEmpty {
+                    sectionHeader(
+                        title: "Review richiesta a te",
+                        count: store.needsYourReviewPRs.count,
+                        systemImage: "eye.fill",
+                        tint: .blue
+                    )
+                    ForEach(store.needsYourReviewPRs) { pr in
+                        PRRowView(
+                            pr: pr,
+                            requiredApprovals: store.settings.requiredApprovals,
+                            openFilesTab: store.settings.openFilesTab
+                        )
+                    }
+                }
+
+                if !store.otherTeamPRs.isEmpty {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            showOtherTeamPRs.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            sectionHeader(
+                                title: "Altre PR aperte",
+                                count: store.otherTeamPRs.count,
+                                systemImage: "tray.full.fill",
+                                tint: .secondary
+                            )
+                            Spacer()
+                            Image(systemName: showOtherTeamPRs ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.trailing, 6)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if showOtherTeamPRs {
+                        ForEach(store.otherTeamPRs) { pr in
+                            PRRowView(
+                                pr: pr,
+                                requiredApprovals: store.settings.requiredApprovals,
+                                openFilesTab: store.settings.openFilesTab
+                            )
+                        }
+                    }
+                }
+
+                if !store.yourPRs.isEmpty {
+                    sectionHeader(
+                        title: "Le tue PR",
+                        count: store.yourPRs.count,
+                        systemImage: "person.fill",
+                        tint: .purple
+                    )
+                    ForEach(store.yourPRs) { pr in
+                        PRRowView(
+                            pr: pr,
+                            requiredApprovals: store.settings.requiredApprovals,
+                            openFilesTab: store.settings.openFilesTab
+                        )
+                    }
+                }
+            }
+            .padding(10)
+        }
+        .frame(maxHeight: 440)
+    }
+
+    private func sectionHeader(title: String, count: Int, systemImage: String, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint)
+
+            Text(title.uppercased())
+                .font(.system(size: 10.5, weight: .bold))
+                .foregroundStyle(.secondary)
+
+            Text("\(count)")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(tint.opacity(0.15))
+                .foregroundStyle(tint)
+                .clipShape(Capsule())
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 2)
+    }
+
+    private var footer: some View {
+        HStack {
+            if let lastUpdated = store.lastUpdated {
+                Text("Aggiornato alle \(lastUpdated.formatted(date: .omitted, time: .shortened))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("In attesa di sincronizzazione...")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button("Esci") {
+                NSApplication.shared.terminate(nil)
+            }
+            .buttonStyle(.borderless)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+}
