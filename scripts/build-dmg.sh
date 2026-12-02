@@ -5,7 +5,8 @@ APP_NAME="PRRadar"
 DIST_DIR="dist"
 APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
 DMG_STAGING="${DIST_DIR}/dmg_staging"
-DMG_PATH="${DIST_DIR}/${APP_NAME}.dmg"
+DMG_FILENAME="${1:-${APP_NAME}.dmg}"
+DMG_PATH="${DIST_DIR}/${DMG_FILENAME}"
 
 if [ ! -d "${APP_BUNDLE}" ]; then
     echo "${APP_BUNDLE} not found, building app first..."
@@ -19,8 +20,8 @@ mkdir -p "${DMG_STAGING}"
 cp -R "${APP_BUNDLE}" "${DMG_STAGING}/"
 ln -s /Applications "${DMG_STAGING}/Applications"
 
-if [ -f "${DIST_DIR}/README.md" ]; then
-    cp "${DIST_DIR}/README.md" "${DMG_STAGING}/README.md"
+if [ -f "README.md" ]; then
+    cp "README.md" "${DMG_STAGING}/README.md"
 fi
 
 echo "Creating ${DMG_PATH}..."

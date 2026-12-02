@@ -1,0 +1,43 @@
+name: Release macOS DMG
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal PRRadar.app
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          chmod +x scripts/build-app.sh scripts/build-dmg.sh
+          ./scripts/build-app.sh --universal --version "${VERSION}"
+
+      - name: Package DMG
+        run: |
+          ./scripts/build-dmg.sh "PRRadar-${GITHUB_REF_NAME}-universal.dmg"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## Installation (macOS 13+, Apple Silicon & Intel)
+
+            1. Download **`PRRadar-${{ github.ref_name }}-universal.dmg`** below.
+            2. Open the DMG and drag **`PRRadar.app`** into **`Applications`**.
+            3. Since the app is ad-hoc signed (not notarized with an Apple Developer ID), run once in Terminal before launching:
+               ```bash
+               xattr -cr /Applications/PRRadar.app
+               ```
+            4. Launch **PRRadar** from `/Applications`.
+          files: |
+            dist/PRRadar-${{ github.ref_name }}-universal.dmg
