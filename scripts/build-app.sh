@@ -23,17 +23,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 APP_BUNDLE="dist/${APP_NAME}.app"
-ARCH_FLAGS=()
-
 if [ "${UNIVERSAL}" = true ]; then
     echo "Building ${APP_NAME} v${VERSION} (release, universal arm64 + x86_64)..."
-    ARCH_FLAGS=(--arch arm64 --arch x86_64)
+    swift build -c release --arch arm64 --arch x86_64
+    BIN_DIR=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 else
     echo "Building ${APP_NAME} v${VERSION} (release, native arch)..."
+    swift build -c release
+    BIN_DIR=$(swift build -c release --show-bin-path)
 fi
-
-swift build -c release "${ARCH_FLAGS[@]}"
-BIN_DIR=$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)
 
 echo "Creating ${APP_BUNDLE}..."
 rm -rf "${APP_BUNDLE}"
@@ -42,6 +40,10 @@ mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
 cp "${BIN_DIR}/${APP_NAME}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 
+if [ -f "Resources/AppIcon.icns" ]; then
+    cp "Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+fi
+
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -49,6 +51,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
 <dict>
     <key>CFBundleExecutable</key>
     <string>PRRadar</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.prradar.app</string>
     <key>CFBundleName</key>
