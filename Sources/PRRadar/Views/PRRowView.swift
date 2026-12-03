@@ -5,6 +5,12 @@ struct PRRowView: View {
     let pr: PullRequest
     let requiredApprovals: Int
     let openFilesTab: Bool
+    let isPinned: Bool
+    let isSnoozed: Bool
+    let onTogglePin: () -> Void
+    let onSnooze: (SnoozeRule) -> Void
+    let onUnsnooze: () -> Void
+    let onIgnoreAuthor: (() -> Void)?
 
     @State private var isHovering = false
 
@@ -52,6 +58,12 @@ struct PRRowView: View {
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.secondary)
 
+                    if pr.changedFiles > 0 {
+                        Label("\(pr.changedFiles) file", systemImage: "doc.text")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+
                     if pr.isSmallPR && !pr.isViewerAuthor {
                         Text("Quick win")
                             .font(.system(size: 9.5, weight: .semibold))
@@ -94,6 +106,77 @@ struct PRRowView: View {
         .onHover { hovering in
             isHovering = hovering
         }
+        .contextMenu {
+            Button {
+                NSWorkspace.shared.open(pr.openURL(openFilesTab: true))
+            } label: {
+                Label("Apri Files changed", systemImage: "doc.text.magnifyingglass")
+            }
+
+            Button {
+                NSWorkspace.shared.open(pr.url)
+            } label: {
+                Label("Apri Conversation", systemImage: "bubble.left.and.bubble.right")
+            }
+
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(pr.url.absoluteString, forType: .string)
+            } label: {
+                Label("Copia link PR", systemImage: "link")
+            }
+
+            Divider()
+
+            Button {
+                onTogglePin()
+            } label: {
+                Label(
+                    isPinned ? "Rimuovi dai fissati" : "Fissa in cima",
+                    systemImage: isPinned ? "pin.slash" : "pin"
+                )
+            }
+
+            if isSnoozed {
+                Button {
+                    onUnsnooze()
+                } label: {
+                    Label("Riattiva questa PR", systemImage: "bell")
+                }
+            } else {
+                Menu {
+                    Button("Per 2 ore") {
+                        onSnooze(.untilDate(Date().addingTimeInterval(2 * 3600)))
+                    }
+                    Button("Fino a domani (9:00)") {
+                        onSnooze(.untilDate(Self.tomorrowAtNine()))
+                    }
+                    if !pr.headCommitOid.isEmpty {
+                        Button("Finché non arrivano nuovi commit") {
+                            onSnooze(.untilNewCommit(pr.headCommitOid))
+                        }
+                    }
+                } label: {
+                    Label("Silenzia questa PR", systemImage: "bell.slash")
+                }
+            }
+
+            if !pr.isViewerAuthor, let onIgnoreAuthor {
+                Divider()
+
+                Button(role: .destructive) {
+                    onIgnoreAuthor()
+                } label: {
+                    Label("Ignora PR di @\(pr.authorLogin)", systemImage: "person.slash")
+                }
+            }
+        }
+    }
+
+    private static func tomorrowAtNine() -> Date {
+        let cal = Calendar.current
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(24 * 3600)
+        return cal.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 
     @ViewBuilder

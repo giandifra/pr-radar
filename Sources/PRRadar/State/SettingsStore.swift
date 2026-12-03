@@ -1,11 +1,19 @@
 import Foundation
 import Combine
 
+enum SnoozeRule: Codable, Equatable {
+    case untilDate(Date)
+    case untilNewCommit(String)
+}
+
 @MainActor
 final class SettingsStore: ObservableObject {
     private enum Keys {
         static let organization = "prradar.organization"
         static let reposFilter = "prradar.reposFilter"
+        static let ignoredAuthors = "prradar.ignoredAuthors"
+        static let pinnedPRIDs = "prradar.pinnedPRIDs"
+        static let snoozedPRs = "prradar.snoozedPRs"
         static let requiredApprovals = "prradar.requiredApprovals"
         static let refreshIntervalMinutes = "prradar.refreshIntervalMinutes"
         static let ignoreDrafts = "prradar.ignoreDrafts"
@@ -30,6 +38,22 @@ final class SettingsStore: ObservableObject {
 
     @Published var reposFilterRaw: String {
         didSet { defaults.set(reposFilterRaw, forKey: Keys.reposFilter) }
+    }
+
+    @Published var ignoredAuthorsRaw: String {
+        didSet { defaults.set(ignoredAuthorsRaw, forKey: Keys.ignoredAuthors) }
+    }
+
+    @Published var pinnedPRIDs: Set<String> {
+        didSet { defaults.set(Array(pinnedPRIDs), forKey: Keys.pinnedPRIDs) }
+    }
+
+    @Published var snoozedPRs: [String: SnoozeRule] {
+        didSet {
+            if let data = try? JSONEncoder().encode(snoozedPRs) {
+                defaults.set(data, forKey: Keys.snoozedPRs)
+            }
+        }
     }
 
     @Published var requiredApprovals: Int {
@@ -85,6 +109,14 @@ final class SettingsStore: ObservableObject {
     init() {
         self.organization = defaults.string(forKey: Keys.organization) ?? ""
         self.reposFilterRaw = defaults.string(forKey: Keys.reposFilter) ?? ""
+        self.ignoredAuthorsRaw = defaults.string(forKey: Keys.ignoredAuthors) ?? ""
+        self.pinnedPRIDs = Set(defaults.stringArray(forKey: Keys.pinnedPRIDs) ?? [])
+        if let snoozeData = defaults.data(forKey: Keys.snoozedPRs),
+           let decoded = try? JSONDecoder().decode([String: SnoozeRule].self, from: snoozeData) {
+            self.snoozedPRs = decoded
+        } else {
+            self.snoozedPRs = [:]
+        }
 
         let savedApprovals = defaults.integer(forKey: Keys.requiredApprovals)
         self.requiredApprovals = savedApprovals > 0 ? savedApprovals : 2
@@ -113,5 +145,81 @@ final class SettingsStore: ObservableObject {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+
+    var ignoredAuthorsSet: Set<String> {
+        Set(
+            ignoredAuthorsRaw
+                .split(separator: ",")
+                .map {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                        .lowercased()
+                }
+                .filter { !$0.isEmpty }
+        )
+    }
+
+    func ignoreAuthor(_ login: String) {
+        let normalized = login
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !normalized.isEmpty else { return }
+        guard !ignoredAuthorsSet.contains(normalized.lowercased()) else { return }
+
+        let existing = ignoredAuthorsRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        ignoredAuthorsRaw = existing.isEmpty ? normalized : "\(existing), \(normalized)"
+    }
+
+    func togglePin(prID: String) {
+        if pinnedPRIDs.contains(prID) {
+            pinnedPRIDs.remove(prID)
+        } else {
+            pinnedPRIDs.insert(prID)
+            snoozedPRs.removeValue(forKey: prID)
+        }
+    }
+
+    func snooze(prID: String, rule: SnoozeRule) {
+        snoozedPRs[prID] = rule
+        pinnedPRIDs.remove(prID)
+    }
+
+    func unsnooze(prID: String) {
+        snoozedPRs.removeValue(forKey: prID)
+    }
+
+    func isSnoozed(_ pr: PullRequest) -> Bool {
+        guard let rule = snoozedPRs[pr.id] else { return false }
+        switch rule {
+        case .untilDate(let date):
+            return Date() < date
+        case .untilNewCommit(let savedOid):
+            return !savedOid.isEmpty && pr.headCommitOid == savedOid
+        }
+    }
+
+    func pruneStalePRStates(activePRs: [PullRequest]) {
+        let activeByID = Dictionary(uniqueKeysWithValues: activePRs.map { ($0.id, $0) })
+        let activeIDs = Set(activeByID.keys)
+
+        let prunedPins = pinnedPRIDs.intersection(activeIDs)
+        if prunedPins != pinnedPRIDs {
+            pinnedPRIDs = prunedPins
+        }
+
+        var updatedSnoozes = snoozedPRs
+        for (id, _) in snoozedPRs {
+            guard let pr = activeByID[id] else {
+                updatedSnoozes.removeValue(forKey: id)
+                continue
+            }
+            if !isSnoozed(pr) {
+                updatedSnoozes.removeValue(forKey: id)
+            }
+        }
+        if updatedSnoozes != snoozedPRs {
+            snoozedPRs = updatedSnoozes
+        }
     }
 }

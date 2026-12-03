@@ -39,6 +39,7 @@ struct PullRequest: Identifiable, Equatable, Sendable {
     let updatedAt: Date
     let additions: Int
     let deletions: Int
+    let changedFiles: Int
     let approvalsCount: Int
     let changesRequestedCount: Int
     let hasViewerApproved: Bool

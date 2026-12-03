@@ -30,6 +30,41 @@ final class PRStore: ObservableObject {
         scheduleTimer()
     }
 
+    func ignoreAuthor(_ login: String) {
+        settings.ignoreAuthor(login)
+        let lower = login.lowercased()
+        allPRs.removeAll { $0.authorLogin.lowercased() == lower }
+        previousPRsByID = previousPRsByID.filter { $0.value.authorLogin.lowercased() != lower }
+    }
+
+    func togglePin(_ pr: PullRequest) {
+        settings.togglePin(prID: pr.id)
+        objectWillChange.send()
+    }
+
+    func snooze(_ pr: PullRequest, rule: SnoozeRule) {
+        settings.snooze(prID: pr.id, rule: rule)
+        objectWillChange.send()
+    }
+
+    func unsnooze(_ pr: PullRequest) {
+        settings.unsnooze(prID: pr.id)
+        objectWillChange.send()
+    }
+
+    func unsnoozeAll() {
+        settings.snoozedPRs.removeAll()
+        objectWillChange.send()
+    }
+
+    func isPinned(_ pr: PullRequest) -> Bool {
+        settings.pinnedPRIDs.contains(pr.id)
+    }
+
+    func isSnoozed(_ pr: PullRequest) -> Bool {
+        settings.isSnoozed(pr)
+    }
+
     private func scheduleTimer() {
         timer?.invalidate()
         let interval = TimeInterval(max(1, settings.refreshIntervalMinutes) * 60)
@@ -61,13 +96,15 @@ final class PRStore: ObservableObject {
                 organization: settings.organization,
                 reposFilter: settings.reposList,
                 ignoreDrafts: settings.ignoreDrafts,
-                ignoreBots: settings.ignoreBots
+                ignoreBots: settings.ignoreBots,
+                ignoredAuthors: settings.ignoredAuthorsSet
             )
 
             self.viewerLogin = result.viewerLogin
             self.allPRs = result.pullRequests
             self.lastUpdated = Date()
 
+            settings.pruneStalePRStates(activePRs: result.pullRequests)
             evaluateNotifications(current: result.pullRequests)
             hasCompletedInitialFetch = true
         } catch {
@@ -77,10 +114,29 @@ final class PRStore: ObservableObject {
 
     // MARK: - Categorized Lists
 
+    private var activePRs: [PullRequest] {
+        allPRs.filter { !settings.isSnoozed($0) }
+    }
+
+    /// PRs explicitly pinned by the user.
+    var pinnedPRs: [PullRequest] {
+        activePRs
+            .filter { settings.pinnedPRIDs.contains($0.id) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// PRs currently snoozed by the user.
+    var snoozedPRs: [PullRequest] {
+        allPRs
+            .filter { settings.isSnoozed($0) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
     /// PRs missing exactly 1 approval (quick wins to unblock teammates).
     var missingOneApprovalPRs: [PullRequest] {
-        allPRs
-            .filter { $0.isMissingOneApproval(required: settings.requiredApprovals) }
+        let pinnedIDs = settings.pinnedPRIDs
+        return activePRs
+            .filter { !pinnedIDs.contains($0.id) && $0.isMissingOneApproval(required: settings.requiredApprovals) }
             .sorted { lhs, rhs in
                 if lhs.ciStatus.isPassing != rhs.ciStatus.isPassing {
                     return lhs.ciStatus.isPassing
@@ -91,10 +147,10 @@ final class PRStore: ObservableObject {
 
     /// PRs where the current user was explicitly requested as reviewer (excluding those already in Missing 1 Approve).
     var needsYourReviewPRs: [PullRequest] {
-        let urgentIDs = Set(missingOneApprovalPRs.map(\.id))
-        return allPRs
+        let excludedIDs = settings.pinnedPRIDs.union(Set(missingOneApprovalPRs.map(\.id)))
+        return activePRs
             .filter { pr in
-                !urgentIDs.contains(pr.id)
+                !excludedIDs.contains(pr.id)
                     && !pr.isViewerAuthor
                     && !pr.hasViewerApproved
                     && pr.isViewerRequested
@@ -104,10 +160,12 @@ final class PRStore: ObservableObject {
 
     /// Other open team PRs not authored or approved by the current user yet.
     var otherTeamPRs: [PullRequest] {
-        let shownIDs = Set(missingOneApprovalPRs.map(\.id) + needsYourReviewPRs.map(\.id))
-        return allPRs
+        let excludedIDs = settings.pinnedPRIDs
+            .union(Set(missingOneApprovalPRs.map(\.id)))
+            .union(Set(needsYourReviewPRs.map(\.id)))
+        return activePRs
             .filter { pr in
-                !shownIDs.contains(pr.id)
+                !excludedIDs.contains(pr.id)
                     && !pr.isViewerAuthor
                     && !pr.hasViewerApproved
                     && pr.approvalsCount < settings.requiredApprovals
@@ -117,22 +175,26 @@ final class PRStore: ObservableObject {
 
     /// Current user's own open PRs.
     var yourPRs: [PullRequest] {
-        allPRs
-            .filter(\.isViewerAuthor)
+        let pinnedIDs = settings.pinnedPRIDs
+        return activePRs
+            .filter { !pinnedIDs.contains($0.id) && $0.isViewerAuthor }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
     /// Count shown in the macOS menu bar badge.
     var actionableCount: Int {
-        missingOneApprovalPRs.count + needsYourReviewPRs.count
+        let pinnedActionable = pinnedPRs.filter { !$0.isViewerAuthor && !$0.hasViewerApproved }.count
+        return pinnedActionable + missingOneApprovalPRs.count + needsYourReviewPRs.count
     }
 
     var hasUrgentPRs: Bool {
         !missingOneApprovalPRs.isEmpty
+            || pinnedPRs.contains { $0.isMissingOneApproval(required: settings.requiredApprovals) }
     }
 
     var hasVisiblePRs: Bool {
-        !missingOneApprovalPRs.isEmpty
+        !pinnedPRs.isEmpty
+            || !missingOneApprovalPRs.isEmpty
             || !needsYourReviewPRs.isEmpty
             || !otherTeamPRs.isEmpty
             || !yourPRs.isEmpty
@@ -164,6 +226,9 @@ final class PRStore: ObservableObject {
         var notifications: [PendingNotification] = []
 
         for pr in current {
+            if settings.isSnoozed(pr) {
+                continue
+            }
             let old = previousPRsByID[pr.id]
             let targetURL = pr.openURL(openFilesTab: openFiles)
             var notifiedForThisPR = false

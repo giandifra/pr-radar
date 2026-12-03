@@ -42,6 +42,9 @@ struct SettingsView: View {
                         TextField("Repo opzionali separati da virgola (vuoto = tutta l'org)", text: $settings.reposFilterRaw)
                             .textFieldStyle(.roundedBorder)
 
+                        TextField("Ignora autori (separati da virgola, es. user1, @user2)", text: $settings.ignoredAuthorsRaw)
+                            .textFieldStyle(.roundedBorder)
+
                         Text("Se lasci vuoto sia org che repo, mostra le PR che ti coinvolgono (`involves:@me`).")
                             .font(.caption)
                             .foregroundStyle(.secondary)

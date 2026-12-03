@@ -6,6 +6,7 @@ struct PopoverView: View {
     @ObservedObject var updateStore: UpdateStore
     @State private var showSettings = false
     @State private var showOtherTeamPRs = true
+    @State private var showSnoozedPRs = false
 
     var body: some View {
         if showSettings {
@@ -30,9 +31,9 @@ struct PopoverView: View {
 
             if let error = store.errorMessage {
                 errorBanner(error)
-            } else if !store.hasVisiblePRs && !store.isLoading {
+            } else if !store.hasVisiblePRs && store.snoozedPRs.isEmpty && !store.isLoading {
                 emptyState
-            } else if !store.hasVisiblePRs && store.isLoading {
+            } else if !store.hasVisiblePRs && store.snoozedPRs.isEmpty && store.isLoading {
                 loadingState
             } else {
                 prList
@@ -203,6 +204,18 @@ struct PopoverView: View {
     private var prList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if !store.pinnedPRs.isEmpty {
+                    sectionHeader(
+                        title: "Fissate",
+                        count: store.pinnedPRs.count,
+                        systemImage: "pin.fill",
+                        tint: .yellow
+                    )
+                    ForEach(store.pinnedPRs) { pr in
+                        prRow(pr)
+                    }
+                }
+
                 if !store.missingOneApprovalPRs.isEmpty {
                     sectionHeader(
                         title: "Manca 1 approve",
@@ -211,11 +224,7 @@ struct PopoverView: View {
                         tint: .orange
                     )
                     ForEach(store.missingOneApprovalPRs) { pr in
-                        PRRowView(
-                            pr: pr,
-                            requiredApprovals: store.settings.requiredApprovals,
-                            openFilesTab: store.settings.openFilesTab
-                        )
+                        prRow(pr)
                     }
                 }
 
@@ -227,11 +236,7 @@ struct PopoverView: View {
                         tint: .blue
                     )
                     ForEach(store.needsYourReviewPRs) { pr in
-                        PRRowView(
-                            pr: pr,
-                            requiredApprovals: store.settings.requiredApprovals,
-                            openFilesTab: store.settings.openFilesTab
-                        )
+                        prRow(pr)
                     }
                 }
 
@@ -259,11 +264,7 @@ struct PopoverView: View {
 
                     if showOtherTeamPRs {
                         ForEach(store.otherTeamPRs) { pr in
-                            PRRowView(
-                                pr: pr,
-                                requiredApprovals: store.settings.requiredApprovals,
-                                openFilesTab: store.settings.openFilesTab
-                            )
+                            prRow(pr)
                         }
                     }
                 }
@@ -276,11 +277,47 @@ struct PopoverView: View {
                         tint: .purple
                     )
                     ForEach(store.yourPRs) { pr in
-                        PRRowView(
-                            pr: pr,
-                            requiredApprovals: store.settings.requiredApprovals,
-                            openFilesTab: store.settings.openFilesTab
-                        )
+                        prRow(pr)
+                    }
+                }
+
+                if !store.snoozedPRs.isEmpty {
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                showSnoozedPRs.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                sectionHeader(
+                                    title: "Silenziate",
+                                    count: store.snoozedPRs.count,
+                                    systemImage: "bell.slash.fill",
+                                    tint: .secondary
+                                )
+                                Image(systemName: showSnoozedPRs ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        Button("Riattiva tutte") {
+                            store.unsnoozeAll()
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .padding(.trailing, 6)
+                    }
+
+                    if showSnoozedPRs {
+                        ForEach(store.snoozedPRs) { pr in
+                            prRow(pr)
+                                .opacity(0.65)
+                        }
                     }
                 }
             }
@@ -288,6 +325,20 @@ struct PopoverView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: 160, idealHeight: 340, maxHeight: 440)
+    }
+
+    private func prRow(_ pr: PullRequest) -> some View {
+        PRRowView(
+            pr: pr,
+            requiredApprovals: store.settings.requiredApprovals,
+            openFilesTab: store.settings.openFilesTab,
+            isPinned: store.isPinned(pr),
+            isSnoozed: store.isSnoozed(pr),
+            onTogglePin: { store.togglePin(pr) },
+            onSnooze: { rule in store.snooze(pr, rule: rule) },
+            onUnsnooze: { store.unsnooze(pr) },
+            onIgnoreAuthor: pr.isViewerAuthor ? nil : { store.ignoreAuthor(pr.authorLogin) }
+        )
     }
 
     private func sectionHeader(title: String, count: Int, systemImage: String, tint: Color) -> some View {

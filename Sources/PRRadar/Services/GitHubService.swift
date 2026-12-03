@@ -41,6 +41,7 @@ final class GitHubService: Sendable {
     updatedAt
     additions
     deletions
+    changedFiles
     repository {
       name
       nameWithOwner
@@ -117,7 +118,8 @@ final class GitHubService: Sendable {
         organization: String,
         reposFilter: [String],
         ignoreDrafts: Bool,
-        ignoreBots: Bool
+        ignoreBots: Bool,
+        ignoredAuthors: Set<String>
     ) async throws -> GitHubFetchResult {
         let trimmedOrg = organization.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedRepos: [(owner: String, name: String)] = reposFilter.compactMap { raw in
@@ -140,7 +142,8 @@ final class GitHubService: Sendable {
                 token: token,
                 repos: resolvedRepos,
                 ignoreDrafts: ignoreDrafts,
-                ignoreBots: ignoreBots
+                ignoreBots: ignoreBots,
+                ignoredAuthors: ignoredAuthors
             )
         }
 
@@ -148,7 +151,8 @@ final class GitHubService: Sendable {
             token: token,
             organization: trimmedOrg,
             ignoreDrafts: ignoreDrafts,
-            ignoreBots: ignoreBots
+            ignoreBots: ignoreBots,
+            ignoredAuthors: ignoredAuthors
         )
     }
 
@@ -156,7 +160,8 @@ final class GitHubService: Sendable {
         token: String,
         repos: [(owner: String, name: String)],
         ignoreDrafts: Bool,
-        ignoreBots: Bool
+        ignoreBots: Bool,
+        ignoredAuthors: Set<String>
     ) async throws -> GitHubFetchResult {
         var viewerLogin = ""
         var combined: [PullRequest] = []
@@ -187,7 +192,8 @@ final class GitHubService: Sendable {
                 repository.pullRequests.nodes,
                 viewerLogin: viewerLogin,
                 ignoreDrafts: ignoreDrafts,
-                ignoreBots: ignoreBots
+                ignoreBots: ignoreBots,
+                ignoredAuthors: ignoredAuthors
             )
             combined.append(contentsOf: mapped)
         }
@@ -199,7 +205,8 @@ final class GitHubService: Sendable {
         token: String,
         organization: String,
         ignoreDrafts: Bool,
-        ignoreBots: Bool
+        ignoreBots: Bool,
+        ignoredAuthors: Set<String>
     ) async throws -> GitHubFetchResult {
         var parts = ["is:pr", "is:open", "sort:updated-desc"]
         if ignoreDrafts {
@@ -230,7 +237,8 @@ final class GitHubService: Sendable {
             data.search.nodes,
             viewerLogin: viewerLogin,
             ignoreDrafts: ignoreDrafts,
-            ignoreBots: ignoreBots
+            ignoreBots: ignoreBots,
+            ignoredAuthors: ignoredAuthors
         )
 
         return GitHubFetchResult(viewerLogin: viewerLogin, pullRequests: prs)
@@ -270,7 +278,8 @@ final class GitHubService: Sendable {
         _ nodes: [PRNodeDTO?],
         viewerLogin: String,
         ignoreDrafts: Bool,
-        ignoreBots: Bool
+        ignoreBots: Bool,
+        ignoredAuthors: Set<String>
     ) -> [PullRequest] {
         nodes.compactMap { node -> PullRequest? in
             guard let node,
@@ -292,6 +301,9 @@ final class GitHubService: Sendable {
             }
 
             let authorLogin = node.author?.login ?? "unknown"
+            if ignoredAuthors.contains(authorLogin.lowercased()) {
+                return nil
+            }
             let isBot = (node.author?.typeName == "Bot")
                 || authorLogin.lowercased().hasSuffix("[bot]")
                 || authorLogin.lowercased() == "dependabot"
@@ -335,6 +347,7 @@ final class GitHubService: Sendable {
                 updatedAt: updatedAt,
                 additions: node.additions ?? 0,
                 deletions: node.deletions ?? 0,
+                changedFiles: node.changedFiles ?? 0,
                 approvalsCount: approvalsCount,
                 changesRequestedCount: changesRequestedCount,
                 hasViewerApproved: hasViewerApproved,
@@ -406,6 +419,7 @@ private struct PRNodeDTO: Decodable {
     let updatedAt: Date?
     let additions: Int?
     let deletions: Int?
+    let changedFiles: Int?
     let repository: RepoDTO?
     let author: AuthorDTO?
     let reviewRequests: ReviewRequestsDTO?
