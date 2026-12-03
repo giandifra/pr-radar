@@ -131,6 +131,13 @@ final class PRStore: ObservableObject {
         !missingOneApprovalPRs.isEmpty
     }
 
+    var hasVisiblePRs: Bool {
+        !missingOneApprovalPRs.isEmpty
+            || !needsYourReviewPRs.isEmpty
+            || !otherTeamPRs.isEmpty
+            || !yourPRs.isEmpty
+    }
+
     // MARK: - Notifications
 
     private struct PendingNotification {

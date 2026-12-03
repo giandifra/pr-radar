@@ -30,8 +30,10 @@ struct PopoverView: View {
 
             if let error = store.errorMessage {
                 errorBanner(error)
-            } else if store.allPRs.isEmpty && !store.isLoading {
+            } else if !store.hasVisiblePRs && !store.isLoading {
                 emptyState
+            } else if !store.hasVisiblePRs && store.isLoading {
+                loadingState
             } else {
                 prList
             }
@@ -162,6 +164,18 @@ struct PopoverView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var loadingState: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.regular)
+            Text("Caricamento PR in corso...")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+    }
+
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "checkmark.seal.fill")
@@ -171,9 +185,16 @@ struct PopoverView: View {
             Text("Tutto pulito!")
                 .font(.headline)
 
-            Text("Nessuna PR aperta trovata per i filtri attuali.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if store.allPRs.isEmpty {
+                Text("Nessuna PR aperta trovata per i filtri attuali.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Nessuna PR in attesa di tua review (\(store.allPRs.count) PR aperte già approvate).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(28)
         .frame(maxWidth: .infinity)
@@ -181,7 +202,7 @@ struct PopoverView: View {
 
     private var prList: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 if !store.missingOneApprovalPRs.isEmpty {
                     sectionHeader(
                         title: "Manca 1 approve",
@@ -264,8 +285,9 @@ struct PopoverView: View {
                 }
             }
             .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxHeight: 440)
+        .frame(minHeight: 160, idealHeight: 340, maxHeight: 440)
     }
 
     private func sectionHeader(title: String, count: Int, systemImage: String, tint: Color) -> some View {
