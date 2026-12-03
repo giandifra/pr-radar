@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct PRRadarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store: PRStore
+    @StateObject private var updateStore = UpdateStore()
 
     init() {
         let settings = SettingsStore()
@@ -20,7 +21,7 @@ struct PRRadarApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView(store: store)
+            PopoverView(store: store, updateStore: updateStore)
         } label: {
             MenuBarLabelView(store: store)
         }

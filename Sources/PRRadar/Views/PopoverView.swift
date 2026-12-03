@@ -3,12 +3,13 @@ import AppKit
 
 struct PopoverView: View {
     @ObservedObject var store: PRStore
+    @ObservedObject var updateStore: UpdateStore
     @State private var showSettings = false
     @State private var showOtherTeamPRs = true
 
     var body: some View {
         if showSettings {
-            SettingsView(store: store, settings: store.settings) {
+            SettingsView(store: store, settings: store.settings, updateStore: updateStore) {
                 showSettings = false
             }
         } else {
@@ -21,6 +22,11 @@ struct PopoverView: View {
         VStack(spacing: 0) {
             header
             Divider()
+
+            if let update = updateStore.availableUpdate {
+                updateBanner(update)
+                Divider()
+            }
 
             if let error = store.errorMessage {
                 errorBanner(error)
@@ -92,6 +98,40 @@ struct PopoverView: View {
             return "org: \(org)"
         }
         return store.viewerLogin.isEmpty ? "Configura organizzazione" : "@\(store.viewerLogin) · involves:@me"
+    }
+
+    private func updateBanner(_ release: AppRelease) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(.blue)
+                .font(.system(size: 13))
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Nuova versione \(release.tagName) disponibile")
+                    .font(.system(size: 11.5, weight: .semibold))
+                if let msg = updateStore.statusMessage, updateStore.isInstalling {
+                    Text(msg)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            if updateStore.isInstalling {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Button("Aggiorna") {
+                    Task { await updateStore.installAvailableUpdate() }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.blue.opacity(0.08))
     }
 
     private func errorBanner(_ message: String) -> some View {

@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var store: PRStore
     @ObservedObject var settings: SettingsStore
+    @ObservedObject var updateStore: UpdateStore
     let onClose: () -> Void
 
     @State private var manualTokenInput: String = ""
@@ -182,6 +183,43 @@ struct SettingsView: View {
                         Text("Per org con SAML SSO, autorizza il PAT su GitHub o usa `gh auth login` con SSO abilitato.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+
+                    Divider()
+
+                    // Updates
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Aggiornamenti")
+                            .font(.subheadline.weight(.semibold))
+
+                        HStack {
+                            Text("Versione attuale: v\(updateStore.currentVersion)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            if let release = updateStore.availableUpdate {
+                                Button(updateStore.isInstalling ? "Installazione..." : "Aggiorna a \(release.tagName)") {
+                                    Task { await updateStore.installAvailableUpdate() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .disabled(updateStore.isInstalling)
+                            } else {
+                                Button(updateStore.isChecking ? "Controllo..." : "Check for Updates") {
+                                    Task { await updateStore.checkForUpdates(manual: true) }
+                                }
+                                .controlSize(.small)
+                                .disabled(updateStore.isChecking)
+                            }
+                        }
+
+                        if let status = updateStore.statusMessage {
+                            Text(status)
+                                .font(.caption)
+                                .foregroundStyle(updateStore.availableUpdate != nil ? .blue : .secondary)
+                        }
                     }
                 }
                 .padding(.trailing, 4)
