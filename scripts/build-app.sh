@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="PRRadar"
-VERSION="0.1.0"
+VERSION=""
 UNIVERSAL=false
 
 while [[ $# -gt 0 ]]; do
@@ -21,6 +21,11 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [ -z "${VERSION}" ]; then
+    GIT_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "0.1.0")
+    VERSION="${GIT_TAG#v}"
+fi
 
 APP_BUNDLE="dist/${APP_NAME}.app"
 if [ "${UNIVERSAL}" = true ]; then
