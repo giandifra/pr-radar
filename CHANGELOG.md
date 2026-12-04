@@ -4,6 +4,14 @@ All notable changes to **PRRadar** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-04
+
+### Added
+- **Working hours schedule (quiet hours)**:
+  - Configurable active window (default `09:00` – `18:30`) with native macOS time pickers and an optional **Pause on weekends (Sat–Sun)** toggle in Settings.
+  - Outside working hours, automatic GitHub polling and notifications are completely paused (saving battery and API calls) while manual refresh (`↻`) remains available on demand.
+  - Displays a quiet `moon.zzz` icon (with no badge) in the menu bar and a paused status indicator in the popover footer.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added

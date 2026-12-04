@@ -63,7 +63,7 @@ struct PopoverView: View {
             Spacer()
 
             Button {
-                Task { await store.refresh() }
+                Task { await store.refresh(manual: true) }
             } label: {
                 if store.isLoading {
                     ProgressView()
@@ -365,7 +365,11 @@ struct PopoverView: View {
 
     private var footer: some View {
         HStack {
-            if let lastUpdated = store.lastUpdated {
+            if store.isPausedBySchedule {
+                Label("In pausa (riprende alle \(store.settings.formattedStartTime))", systemImage: "moon.zzz")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            } else if let lastUpdated = store.lastUpdated {
                 Text("Aggiornato alle \(lastUpdated.formatted(date: .omitted, time: .shortened))")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

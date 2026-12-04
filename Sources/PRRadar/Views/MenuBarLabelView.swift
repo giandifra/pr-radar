@@ -18,6 +18,9 @@ struct MenuBarLabelView: View {
     }
 
     private var iconName: String {
+        if store.isPausedBySchedule {
+            return "moon.zzz"
+        }
         if store.errorMessage != nil {
             return "exclamationmark.triangle"
         }
@@ -31,7 +34,7 @@ struct MenuBarLabelView: View {
     }
 
     private var badgeInfo: (count: Int, color: NSColor)? {
-        if store.errorMessage != nil {
+        if store.isPausedBySchedule || store.errorMessage != nil {
             return nil
         }
         if !store.missingOneApprovalPRs.isEmpty {

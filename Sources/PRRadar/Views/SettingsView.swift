@@ -20,7 +20,7 @@ struct SettingsView: View {
                 Spacer()
                 Button("Fine") {
                     store.rescheduleTimer()
-                    Task { await store.refresh() }
+                    Task { await store.refresh(manual: false) }
                     onClose()
                 }
                 .buttonStyle(.borderedProminent)
@@ -77,6 +77,54 @@ struct SettingsView: View {
                         Toggle("Ignora Draft PR", isOn: $settings.ignoreDrafts)
                         Toggle("Ignora Bot (Dependabot, Renovate)", isOn: $settings.ignoreBots)
                         Toggle("Apri direttamente la tab 'Files changed'", isOn: $settings.openFilesTab)
+                    }
+
+                    Divider()
+
+                    // Working Hours Schedule
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Orario lavorativo")
+                            .font(.subheadline.weight(.semibold))
+
+                        Toggle("Controlla solo in orario lavorativo", isOn: $settings.workingHoursEnabled)
+
+                        if settings.workingHoursEnabled {
+                            HStack(spacing: 10) {
+                                Text("Dalle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+
+                                DatePicker(
+                                    "",
+                                    selection: $settings.workingHoursStartDate,
+                                    displayedComponents: .hourAndMinute
+                                )
+                                .labelsHidden()
+                                .frame(width: 82)
+
+                                Text("alle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+
+                                DatePicker(
+                                    "",
+                                    selection: $settings.workingHoursEndDate,
+                                    displayedComponents: .hourAndMinute
+                                )
+                                .labelsHidden()
+                                .frame(width: 82)
+
+                                Spacer()
+                            }
+                            .padding(.leading, 16)
+
+                            Toggle("Pausa nel weekend (Sab–Dom)", isOn: $settings.pauseOnWeekends)
+                                .padding(.leading, 16)
+
+                            Text("Fuori orario i controlli automatici e le notifiche restano in pausa. Il refresh manuale (↻) resta sempre attivo.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     Divider()

@@ -28,6 +28,12 @@ final class SettingsStore: ObservableObject {
         static let staleHoursThreshold = "prradar.notify.staleHoursThreshold"
         static let notifyOwnPRUpdates = "prradar.notify.ownPRUpdates"
         static let notifyNewCommitsOnReviewedPR = "prradar.notify.newCommitsOnReviewedPR"
+
+        // Working hours schedule
+        static let workingHoursEnabled = "prradar.workingHours.enabled"
+        static let workingHoursStartMinutes = "prradar.workingHours.startMinutes"
+        static let workingHoursEndMinutes = "prradar.workingHours.endMinutes"
+        static let pauseOnWeekends = "prradar.workingHours.pauseOnWeekends"
     }
 
     private let defaults = UserDefaults.standard
@@ -106,6 +112,24 @@ final class SettingsStore: ObservableObject {
         didSet { defaults.set(notifyNewCommitsOnReviewedPR, forKey: Keys.notifyNewCommitsOnReviewedPR) }
     }
 
+    // MARK: - Working Hours Schedule
+
+    @Published var workingHoursEnabled: Bool {
+        didSet { defaults.set(workingHoursEnabled, forKey: Keys.workingHoursEnabled) }
+    }
+
+    @Published var workingHoursStartMinutes: Int {
+        didSet { defaults.set(workingHoursStartMinutes, forKey: Keys.workingHoursStartMinutes) }
+    }
+
+    @Published var workingHoursEndMinutes: Int {
+        didSet { defaults.set(workingHoursEndMinutes, forKey: Keys.workingHoursEndMinutes) }
+    }
+
+    @Published var pauseOnWeekends: Bool {
+        didSet { defaults.set(pauseOnWeekends, forKey: Keys.pauseOnWeekends) }
+    }
+
     init() {
         self.organization = defaults.string(forKey: Keys.organization) ?? ""
         self.reposFilterRaw = defaults.string(forKey: Keys.reposFilter) ?? ""
@@ -138,6 +162,11 @@ final class SettingsStore: ObservableObject {
 
         self.notifyOwnPRUpdates = defaults.object(forKey: Keys.notifyOwnPRUpdates) as? Bool ?? true
         self.notifyNewCommitsOnReviewedPR = defaults.object(forKey: Keys.notifyNewCommitsOnReviewedPR) as? Bool ?? true
+
+        self.workingHoursEnabled = defaults.object(forKey: Keys.workingHoursEnabled) as? Bool ?? false
+        self.workingHoursStartMinutes = defaults.object(forKey: Keys.workingHoursStartMinutes) as? Int ?? (9 * 60)
+        self.workingHoursEndMinutes = defaults.object(forKey: Keys.workingHoursEndMinutes) as? Int ?? (18 * 60 + 30)
+        self.pauseOnWeekends = defaults.object(forKey: Keys.pauseOnWeekends) as? Bool ?? true
     }
 
     var reposList: [String] {
@@ -221,5 +250,62 @@ final class SettingsStore: ObservableObject {
         if updatedSnoozes != snoozedPRs {
             snoozedPRs = updatedSnoozes
         }
+    }
+
+    // MARK: - Working Hours Helpers
+
+    func isPausedForSchedule(at date: Date = Date()) -> Bool {
+        guard workingHoursEnabled else { return false }
+
+        let cal = Calendar.current
+        if pauseOnWeekends && cal.isDateInWeekend(date) {
+            return true
+        }
+
+        let comps = cal.dateComponents([.hour, .minute], from: date)
+        let currentMinutes = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+
+        if workingHoursStartMinutes <= workingHoursEndMinutes {
+            let isWithin = currentMinutes >= workingHoursStartMinutes && currentMinutes < workingHoursEndMinutes
+            return !isWithin
+        } else {
+            // Overnight range (e.g., 22:00 -> 06:00)
+            let isWithin = currentMinutes >= workingHoursStartMinutes || currentMinutes < workingHoursEndMinutes
+            return !isWithin
+        }
+    }
+
+    var formattedStartTime: String {
+        Self.formatMinutes(workingHoursStartMinutes)
+    }
+
+    var formattedEndTime: String {
+        Self.formatMinutes(workingHoursEndMinutes)
+    }
+
+    var workingHoursStartDate: Date {
+        get { Self.dateFromMinutes(workingHoursStartMinutes) }
+        set { workingHoursStartMinutes = Self.minutesFromDate(newValue) }
+    }
+
+    var workingHoursEndDate: Date {
+        get { Self.dateFromMinutes(workingHoursEndMinutes) }
+        set { workingHoursEndMinutes = Self.minutesFromDate(newValue) }
+    }
+
+    private static func formatMinutes(_ totalMinutes: Int) -> String {
+        let clamped = max(0, min(23 * 60 + 59, totalMinutes))
+        return String(format: "%02d:%02d", clamped / 60, clamped % 60)
+    }
+
+    private static func dateFromMinutes(_ totalMinutes: Int) -> Date {
+        let cal = Calendar.current
+        let clamped = max(0, min(23 * 60 + 59, totalMinutes))
+        return cal.date(bySettingHour: clamped / 60, minute: clamped % 60, second: 0, of: Date()) ?? Date()
+    }
+
+    private static func minutesFromDate(_ date: Date) -> Int {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
     }
 }

@@ -7,6 +7,7 @@ final class PRStore: ObservableObject {
     @Published private(set) var viewerLogin: String = ""
     @Published private(set) var authSource: AuthSource = .none
     @Published private(set) var isLoading: Bool = false
+    @Published private(set) var isPausedBySchedule: Bool = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var lastUpdated: Date?
 
@@ -19,14 +20,16 @@ final class PRStore: ObservableObject {
 
     init(settings: SettingsStore) {
         self.settings = settings
+        self.isPausedBySchedule = settings.isPausedForSchedule()
         NotificationService.setupAndRequestPermissionIfPossible()
         scheduleTimer()
         Task {
-            await refresh()
+            await refresh(manual: false)
         }
     }
 
     func rescheduleTimer() {
+        isPausedBySchedule = settings.isPausedForSchedule()
         scheduleTimer()
     }
 
@@ -70,12 +73,17 @@ final class PRStore: ObservableObject {
         let interval = TimeInterval(max(1, settings.refreshIntervalMinutes) * 60)
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                await self?.refresh()
+                await self?.refresh(manual: false)
             }
         }
     }
 
-    func refresh() async {
+    func refresh(manual: Bool = true) async {
+        isPausedBySchedule = settings.isPausedForSchedule()
+        if !manual && isPausedBySchedule {
+            return
+        }
+
         guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
