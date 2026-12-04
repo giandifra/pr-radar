@@ -34,6 +34,9 @@ final class SettingsStore: ObservableObject {
         static let workingHoursStartMinutes = "prradar.workingHours.startMinutes"
         static let workingHoursEndMinutes = "prradar.workingHours.endMinutes"
         static let pauseOnWeekends = "prradar.workingHours.pauseOnWeekends"
+
+        // UI preferences
+        static let popoverListHeight = "prradar.ui.popoverListHeight"
     }
 
     private let defaults = UserDefaults.standard
@@ -130,6 +133,14 @@ final class SettingsStore: ObservableObject {
         didSet { defaults.set(pauseOnWeekends, forKey: Keys.pauseOnWeekends) }
     }
 
+    // MARK: - UI Preferences
+
+    static let defaultPopoverListHeight: Double = 400
+
+    @Published var popoverListHeight: Double {
+        didSet { defaults.set(popoverListHeight, forKey: Keys.popoverListHeight) }
+    }
+
     init() {
         self.organization = defaults.string(forKey: Keys.organization) ?? ""
         self.reposFilterRaw = defaults.string(forKey: Keys.reposFilter) ?? ""
@@ -167,6 +178,9 @@ final class SettingsStore: ObservableObject {
         self.workingHoursStartMinutes = defaults.object(forKey: Keys.workingHoursStartMinutes) as? Int ?? (9 * 60)
         self.workingHoursEndMinutes = defaults.object(forKey: Keys.workingHoursEndMinutes) as? Int ?? (18 * 60 + 30)
         self.pauseOnWeekends = defaults.object(forKey: Keys.pauseOnWeekends) as? Bool ?? true
+
+        let savedHeight = defaults.double(forKey: Keys.popoverListHeight)
+        self.popoverListHeight = savedHeight >= 200 ? savedHeight : Self.defaultPopoverListHeight
     }
 
     var reposList: [String] {

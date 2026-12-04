@@ -4,6 +4,14 @@ All notable changes to **PRRadar** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-04
+
+### Added
+- **Resizable popover height**:
+  - Added a bottom drag handle with vertical resize cursor (`↕`) to freely expand or shrink the PR list height (from `200px` up to ~78% of screen height).
+  - Double-click the handle to reset to default height (`400px`).
+  - Persists the user's preferred height across app restarts.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

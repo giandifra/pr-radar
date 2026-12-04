@@ -3,10 +3,13 @@ import AppKit
 
 struct PopoverView: View {
     @ObservedObject var store: PRStore
+    @ObservedObject var settings: SettingsStore
     @ObservedObject var updateStore: UpdateStore
     @State private var showSettings = false
     @State private var showOtherTeamPRs = true
     @State private var showSnoozedPRs = false
+    @State private var dragStartHeight: Double?
+    @State private var isHoveringResizeHandle = false
 
     var body: some View {
         if showSettings {
@@ -41,6 +44,13 @@ struct PopoverView: View {
 
             Divider()
             footer
+
+            if store.hasVisiblePRs || !store.snoozedPRs.isEmpty {
+                resizeHandle
+            }
+        }
+        .onDisappear {
+            NSCursor.arrow.set()
         }
     }
 
@@ -324,7 +334,57 @@ struct PopoverView: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: 160, idealHeight: 340, maxHeight: 440)
+        .frame(height: clampedListHeight)
+    }
+
+    private var maxListHeight: Double {
+        let screenHeight = Double(NSScreen.main?.visibleFrame.height ?? 900)
+        return max(480, screenHeight * 0.78 - 120)
+    }
+
+    private var clampedListHeight: CGFloat {
+        CGFloat(min(max(settings.popoverListHeight, 200), maxListHeight))
+    }
+
+    private var resizeHandle: some View {
+        ZStack {
+            Capsule()
+                .fill(Color.secondary.opacity(isHoveringResizeHandle || dragStartHeight != nil ? 0.65 : 0.28))
+                .frame(width: 38, height: 4)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 12)
+        .contentShape(Rectangle())
+        .help("Trascina per ridimensionare in altezza (doppio click per ripristinare)")
+        .onHover { hovering in
+            isHoveringResizeHandle = hovering
+            if hovering {
+                NSCursor.resizeUpDown.set()
+            } else if dragStartHeight == nil {
+                NSCursor.arrow.set()
+            }
+        }
+        .onTapGesture(count: 2) {
+            settings.popoverListHeight = SettingsStore.defaultPopoverListHeight
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    if dragStartHeight == nil {
+                        dragStartHeight = settings.popoverListHeight
+                        NSCursor.resizeUpDown.set()
+                    }
+                    let base = dragStartHeight ?? SettingsStore.defaultPopoverListHeight
+                    let updated = base + Double(value.translation.height)
+                    settings.popoverListHeight = min(max(updated, 200), maxListHeight)
+                }
+                .onEnded { _ in
+                    dragStartHeight = nil
+                    if !isHoveringResizeHandle {
+                        NSCursor.arrow.set()
+                    }
+                }
+        )
     }
 
     private func prRow(_ pr: PullRequest) -> some View {

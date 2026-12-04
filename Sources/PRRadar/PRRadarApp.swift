@@ -21,7 +21,7 @@ struct PRRadarApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView(store: store, updateStore: updateStore)
+            PopoverView(store: store, settings: store.settings, updateStore: updateStore)
         } label: {
             MenuBarLabelView(store: store)
         }
